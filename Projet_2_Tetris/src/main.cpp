@@ -6,6 +6,8 @@ volatile long encoderVal = 0; // valeur de l'encodeur
 int currentX = 16;
 int currentY = 8;
 
+unsigned long gravitySpeed = 500;
+unsigned long lastGravityTime = 0;
 
 int formeI[4][4] = {1, 1, 1, 1,
                     0, 0, 0, 0,
@@ -174,6 +176,11 @@ if (currentBas == 0 && lastBas == 1) {
   moved = true;
 }
 
+if (millis() - lastGravityTime >= gravitySpeed){
+  lastGravityTime = millis();
+  deplacePiece('B');
+  moved = true;
+}
 
 lastGauche = currentGauche;
 lastDroite = currentDroite;
