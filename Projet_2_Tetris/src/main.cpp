@@ -48,7 +48,7 @@ int formeS[4][4] = {0, 1, 1, 0,
 
 
 
-int (*forme)[4] = formeJ;
+int forme[4][4];
 
 void setPixel(int x, int y, int color) {
 
@@ -114,6 +114,28 @@ bool collision(int posX, int posY) {
     return false;
 }
 
+void nouvellePiece() {
+
+  int (*modele)[4];
+  int choix = random(7);
+
+    if (choix == 0) modele = formeI;
+    else if (choix == 1) modele = formeO;
+    else if (choix == 2) modele = formeT;
+    else if (choix == 3) modele = formeL;
+    else if (choix == 4) modele = formeJ;
+    else if (choix == 5) modele = formeZ;
+    else modele = formeS;
+
+    for (int r = 0; r < 4; r++) {
+      for (int c = 0; c < 4; c++) {
+        forme[r][c] = modele[r][c];
+      }
+    }
+    currentX = COLONNES / 2 - 2;
+    currentY = 0;
+}
+
 void fixePiece() {
   for (int row = 0; row < 4; row++) {
     for (int col = 0; col < 4; col++) {
@@ -149,6 +171,7 @@ void deplacePiece(char direction) {
         else {
             
             fixePiece();
+            nouvellePiece();
         }
     }
 }
@@ -202,6 +225,7 @@ void setup() {
     matrix.setTextSize(1);
     
     randomSeed(analogRead(A0) + analogRead(A1) + millis());
+    nouvellePiece();
     
     DDRG = setBitM(DDRG, B00000111); // Configure les broches de la DEL1 RVB comme sorties
     DDRL = setBitM(DDRL, B11111100); // Configure les broches de la DEL2 et DEL3 RVB comme sorties
