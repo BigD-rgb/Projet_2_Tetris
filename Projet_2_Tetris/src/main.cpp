@@ -3,8 +3,16 @@
 #include <bits_manip.h>
 
 volatile long encoderVal = 0; // valeur de l'encodeur
-int currentX = 16;
-int currentY = 8;
+
+#define COLONNES 15
+#define LIGNES 24
+#define TERRAIN_X 1
+#define TERRAIN_Y 15
+
+int terrain[LIGNES][COLONNES]; 
+
+int currentX = COLONNES / 2 - 2;
+int currentY = 0;
 
 unsigned long gravitySpeed = 500;
 unsigned long lastGravityTime = 0;
@@ -40,46 +48,108 @@ int formeS[4][4] = {0, 1, 1, 0,
 
 
 
-int (*forme)[4] = formeI;
+int (*forme)[4] = formeJ;
 
 void setPixel(int x, int y, int color) {
 
-  int physX = 31 - y;
+  int physX = 63 - y;
   int physY = x;
   
   matrix.drawPixel(physX, physY, color ? matrix.Color333(7, 7, 7) : matrix.Color333(0, 0, 0));
 }
 
+void dessineBloc(int colonne, int ligne){
+  int pixelX = TERRAIN_X + (colonne * 2);
+  int pixelY = TERRAIN_Y + (ligne * 2);
+
+  setPixel(pixelX,     pixelY,     1);
+  setPixel(pixelX + 1, pixelY,     1);
+  setPixel(pixelX,     pixelY + 1, 1);
+  setPixel(pixelX + 1, pixelY + 1, 1);
+}
+
 void dessinepiece() {
     for (int row = 0; row < 4; row++) {
         for (int col = 0; col < 4; col++) {
-            
-            
             if (forme[row][col] == 1) {
-                
-                
-                int pixelX = currentX + (col * 2);
-                int pixelY = currentY + (row * 2);
-                
-                
-                setPixel(pixelX,     pixelY,     1);
-                setPixel(pixelX + 1, pixelY,     1);
-                setPixel(pixelX,     pixelY + 1, 1);
-                setPixel(pixelX + 1, pixelY + 1, 1);
+                dessineBloc(currentX + col, currentY + row);
             }
         }
     }
 }
 
+void dessineTerrain() {
+    for (int y = TERRAIN_Y - 1; y <= TERRAIN_Y + (LIGNES * 2); y++) {
+        setPixel(TERRAIN_X - 1, y, 1);
+        setPixel(TERRAIN_X + (COLONNES * 2), y, 1);
+    }
+    for (int x = TERRAIN_X - 1; x <= TERRAIN_X + (COLONNES * 2); x++) {
+        setPixel(x, TERRAIN_Y - 1, 1);
+        setPixel(x, TERRAIN_Y + (LIGNES * 2), 1);
+    }
+    for (int ligne = 0; ligne < LIGNES; ligne++) {
+        for (int colonne = 0; colonne < COLONNES; colonne++) {
+            if (terrain[ligne][colonne] == 1) {
+                dessineBloc(colonne, ligne);
+            }
+        }
+    }
+}
+
+bool collision(int posX, int posY) {
+    for (int row = 0; row < 4; row++) {
+        for (int col = 0; col < 4; col++) {
+            if (forme[row][col] == 1) {
+                int x = posX + col;
+                int y = posY + row;
+                if (x < 0 || x >= COLONNES || y >= LIGNES) {
+                    return true;
+                }
+                if (y >= 0 && terrain[y][x] == 1) {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
+void fixePiece() {
+  for (int row = 0; row < 4; row++) {
+    for (int col = 0; col < 4; col++) {
+      if (forme[row][col] == 1) {
+        int x = currentX + col;
+        int y = currentY + row;
+        if (y >= 0 && y < LIGNES && x >= 0 && x < COLONNES) {
+          terrain[y][x] = 1;
+        }
+      }
+    }
+  }
+
+  currentX = COLONNES / 2 - 2;
+  currentY = 0;
+}
+
 void deplacePiece(char direction) {
     if (direction == 'G') { // Gauche
-        currentX--;
+        if (!collision(currentX - 1, currentY)) {
+            currentX--;
+        }
     }
     else if (direction == 'D') { // Droite
-        currentX++;
+        if (!collision(currentX + 1, currentY)) {
+            currentX++;
+        }
     }
     else if (direction == 'B') { // Bas
-        currentY++;
+        if (!collision(currentX, currentY + 1)) {
+            currentY++;
+        }
+        else {
+            
+            fixePiece();
+        }
     }
 }
 
@@ -152,12 +222,10 @@ void setup() {
 
 void loop() {
 static bool lastGauche = true;
-static bool lastDroite = true;
 static bool lastBas = true;
 static bool lastHaut = true;
 
 bool currentGauche = isBitSet(PINC, BTN_GAUCHE);
-bool currentDroite = isBitSet(PINC, BTN_DROITE);
 bool currentBas = isBitSet(PINC, BTN_BAS);
 bool currentHaut = isBitSet(PINC, BTN_HAUT);
 
@@ -183,7 +251,6 @@ if (millis() - lastGravityTime >= gravitySpeed){
 }
 
 lastGauche = currentGauche;
-lastDroite = currentDroite;
 lastBas = currentBas;
 lastHaut = currentHaut;
 
@@ -195,9 +262,15 @@ lastHaut = currentHaut;
  
   if (currentEncoderVal != lastEncoderVal) {
     if (currentEncoderVal > lastEncoderVal) {
-      tournePiece(1); 
+      tournePiece(1);
+      if (collision(currentX, currentY)) {
+        tournePiece(-1);
+      }
     } else {
       tournePiece(-1);
+      if (collision(currentX, currentY)) {
+        tournePiece(1);
+      }
     }
     lastEncoderVal = currentEncoderVal;
     moved = true;
@@ -205,6 +278,7 @@ lastHaut = currentHaut;
 
 if (moved) {
   matrix.fillScreen(matrix.Color333(0, 0, 0));
+  dessineTerrain();
   dessinepiece();
 }
 }
