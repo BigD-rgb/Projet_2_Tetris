@@ -4,6 +4,14 @@
 
 volatile long encoderVal = 0; // valeur de l'encodeur
 
+enum Etats
+{
+  DEBUT,
+  JEU,
+  PERDU
+};
+Etats etatDuJeu = DEBUT;
+
 #define COLONNES 15
 #define LIGNES 24
 #define TERRAIN_X 1
@@ -50,29 +58,47 @@ int formeS[4][4] = {0, 1, 1, 0,
 
 int forme[4][4];
 
-void setPixel(int x, int y, int color) {
+#define NOIR 0
+#define CYAN 1
+#define JAUNE 2
+#define MAUVE 3
+#define ORANGE 4
+#define BLEU 5
+#define ROUGE 6
+#define VERT 7
+#define BLANC 8
 
-  int physX = 63 - y;
-  int physY = x;
-  
-  matrix.drawPixel(physX, physY, color ? matrix.Color333(7, 7, 7) : matrix.Color333(0, 0, 0));
+int couleurs[9][3] = {
+  {0, 0, 0}, // noir
+  {0, 7, 7}, // I / cyan
+  {7, 7, 0}, // O / jaune
+  {7, 0, 7}, // T / violet
+  {7, 4, 0}, // L / orange
+  {0, 7, 0}, // J / bleu
+  {7, 0, 0}, // Z / rouge
+  {0, 0, 7}, // S / vert
+  {7, 7, 7}  // blanc
+};
+
+void setPixel(int x, int y, int couleur) {
+  matrix.drawPixel(x, y, matrix.Color333(couleurs[couleur][0], couleurs[couleur][1], couleurs[couleur][2]));
 }
 
-void dessineBloc(int colonne, int ligne){
-  int pixelX = TERRAIN_X + (colonne * 2);
-  int pixelY = TERRAIN_Y + (ligne * 2);
+void dessinerBloc(int colonne, int ligne, int couleur) {
+  int x = TERRAIN_X + colonne * 2;
+  int y = TERRAIN_Y + ligne * 2;
 
-  setPixel(pixelX,     pixelY,     1);
-  setPixel(pixelX + 1, pixelY,     1);
-  setPixel(pixelX,     pixelY + 1, 1);
-  setPixel(pixelX + 1, pixelY + 1, 1);
+  setPixel(x,     y,     couleur);
+  setPixel(x + 1, y,     couleur);
+  setPixel(x,     y + 1, couleur);
+  setPixel(x + 1, y + 1, couleur);
 }
 
-void dessinepiece() {
+void dessinepiece(int couleur) {
     for (int row = 0; row < 4; row++) {
         for (int col = 0; col < 4; col++) {
             if (forme[row][col] == 1) {
-                dessineBloc(currentX + col, currentY + row);
+                dessinerBloc(currentX + col, currentY + row, couleur);
             }
         }
     }
@@ -80,17 +106,17 @@ void dessinepiece() {
 
 void dessineTerrain() {
     for (int y = TERRAIN_Y - 1; y <= TERRAIN_Y + (LIGNES * 2); y++) {
-        setPixel(TERRAIN_X - 1, y, 1);
-        setPixel(TERRAIN_X + (COLONNES * 2), y, 1);
+        setPixel(TERRAIN_X - 1, y, VERT);
+        setPixel(TERRAIN_X + (COLONNES * 2), y, VERT);
     }
     for (int x = TERRAIN_X - 1; x <= TERRAIN_X + (COLONNES * 2); x++) {
-        setPixel(x, TERRAIN_Y - 1, 1);
-        setPixel(x, TERRAIN_Y + (LIGNES * 2), 1);
+        setPixel(x, TERRAIN_Y - 1, VERT);
+        setPixel(x, TERRAIN_Y + (LIGNES * 2), VERT);
     }
     for (int ligne = 0; ligne < LIGNES; ligne++) {
         for (int colonne = 0; colonne < COLONNES; colonne++) {
-            if (terrain[ligne][colonne] == 1) {
-                dessineBloc(colonne, ligne);
+            if (terrain[ligne][colonne] != NOIR) {
+                dessinerBloc(colonne, ligne, terrain[ligne][colonne]);
             }
         }
     }
@@ -105,7 +131,7 @@ bool collision(int posX, int posY) {
                 if (x < 0 || x >= COLONNES || y >= LIGNES) {
                     return true;
                 }
-                if (y >= 0 && terrain[y][x] == 1) {
+                if (y >= 0 && terrain[y][x] != NOIR) {
                     return true;
                 }
             }
@@ -143,7 +169,7 @@ void fixePiece() {
         int x = currentX + col;
         int y = currentY + row;
         if (y >= 0 && y < LIGNES && x >= 0 && x < COLONNES) {
-          terrain[y][x] = 1;
+          terrain[y][x] = VERT;
         }
       }
     }
@@ -217,62 +243,57 @@ void ISR_encodeur()
   }
 }
 
-void setup() {
-    Serial.begin(9600);
-    matrix.begin();
-    matrix.fillScreen(matrix.Color333(0, 0, 0));
-    matrix.setTextColor(matrix.Color333(7, 7, 7));
-    matrix.setTextSize(1);
-    
-    randomSeed(analogRead(A0) + analogRead(A1) + millis());
-    nouvellePiece();
-    
-    DDRG = setBitM(DDRG, B00000111); // Configure les broches de la DEL1 RVB comme sorties
-    DDRL = setBitM(DDRL, B11111100); // Configure les broches de la DEL2 et DEL3 RVB comme sorties
-    DDRC = clearBitM(DDRC,B11111110);// Configure les broches des boutons-poussoirs comme entrées
-    PORTC = setBitM(PORTC,B11111110);// Active les résistances de pullups des broches des boutons-poussoirs
-    DDRG = clearBitM(DDRG,B00100000);
-    PORTG = setBitM(PORTG,B00100000);// Active les résistances de pullups de la broches de l'encodeur
-    DDRE &= ~(1 << ENC_CHA); // configure ENC_CHA comme entrée
-    DDRE &= ~(1 << ENC_CHB); // configure ENC_CHB comme entrée
+void etatDebut() {
+  matrix.setTextSize(2);
+  matrix.setTextColor(matrix.Color333(7, 0, 0));
+  matrix.setCursor(4, 4);
+  matrix.print("TE");
+  matrix.setTextColor(matrix.Color333(7, 4, 0));
+  matrix.setCursor(4, 20);
+  matrix.print("TR");
+  matrix.setTextColor(matrix.Color333(0, 7, 0));
+  matrix.setCursor(4, 36);
+  matrix.print("IS");
 
-    // Ici on attache une interruption sur le channel A de l'encodeur
-    // L'interruption se déclenche sur le front montant (RISING)
-    // ici on utilise le numéro d'interruption Arduino correspondant à la pin 3
-    // soit l'interruption 1.
-    attachInterrupt(1, ISR_encodeur, RISING);
-    Serial.println(" mode actuel: TITRE "); // affichage du mode des le début 
+  matrix.setTextSize(1);
+  matrix.setTextColor(matrix.Color333(7, 7, 7));
+  matrix.setCursor(1, 54);
+  matrix.print("JOUER");
+
+  if (isBitSet(PING, PG5) == 0) {
+    etatDuJeu = JEU;
+  }
 }
 
-void loop() {
-static bool lastGauche = true;
-static bool lastBas = true;
-static bool lastHaut = true;
+void etatJeu() {
+  static bool lastGauche = true;
+  static bool lastBas = true;
+  static bool lastHaut = true;
 
-bool currentGauche = isBitSet(PINC, BTN_GAUCHE);
-bool currentBas = isBitSet(PINC, BTN_BAS);
-bool currentHaut = isBitSet(PINC, BTN_HAUT);
+  bool currentGauche = isBitSet(PINC, BTN_GAUCHE);
+  bool currentBas = isBitSet(PINC, BTN_BAS);
+  bool currentHaut = isBitSet(PINC, BTN_HAUT);
 
-bool moved = false;
+  bool moved = false;
 
-if (currentHaut == 0 && lastHaut == 1) {
-  deplacePiece('G');
-  moved = true;
-}
-if (currentGauche == 0 && lastGauche == 1) {
-  deplacePiece('B');
-  moved = true;
-}
-if (currentBas == 0 && lastBas == 1) {
-  deplacePiece('D');
-  moved = true;
-}
+  if (currentHaut == 0 && lastHaut == 1) {
+    deplacePiece('G');
+    moved = true;
+  }
+  if (currentGauche == 0 && lastGauche == 1) {
+    deplacePiece('B');
+    moved = true;
+  }
+  if (currentBas == 0 && lastBas == 1) {
+    deplacePiece('D');
+    moved = true;
+  }
 
-if (millis() - lastGravityTime >= gravitySpeed){
-  lastGravityTime = millis();
-  deplacePiece('B');
-  moved = true;
-}
+  if (millis() - lastGravityTime >= gravitySpeed){
+    lastGravityTime = millis();
+    deplacePiece('B');
+    moved = true;
+  }
 
 lastGauche = currentGauche;
 lastBas = currentBas;
@@ -300,9 +321,57 @@ lastHaut = currentHaut;
     moved = true;
   }
 
-if (moved) {
-  matrix.fillScreen(matrix.Color333(0, 0, 0));
-  dessineTerrain();
-  dessinepiece();
+  if (moved) {
+    matrix.fillScreen(matrix.Color333(0, 0, 0));
+    dessineTerrain();
+    dessinepiece(BLANC);
+  }
 }
+
+void etatPerdu() {
+
+}
+
+void setup() {
+    Serial.begin(9600);
+    matrix.begin();
+    matrix.setRotation(1);
+    matrix.fillScreen(matrix.Color333(0, 0, 0));
+    matrix.setTextColor(matrix.Color333(7, 7, 7));
+    matrix.setTextSize(1);
+    
+    randomSeed(analogRead(A0) + analogRead(A1) + millis());
+    nouvellePiece();
+    
+    DDRG = setBitM(DDRG, B00000111); // Configure les broches de la DEL1 RVB comme sorties
+    DDRL = setBitM(DDRL, B11111100); // Configure les broches de la DEL2 et DEL3 RVB comme sorties
+    DDRC = clearBitM(DDRC,B11111110);// Configure les broches des boutons-poussoirs comme entrées
+    PORTC = setBitM(PORTC,B11111110);// Active les résistances de pullups des broches des boutons-poussoirs
+    DDRG = clearBitM(DDRG,B00100000);
+    PORTG = setBitM(PORTG,B00100000);// Active les résistances de pullups de la broches de l'encodeur
+    DDRE &= ~(1 << ENC_CHA); // configure ENC_CHA comme entrée
+    DDRE &= ~(1 << ENC_CHB); // configure ENC_CHB comme entrée
+
+    // Ici on attache une interruption sur le channel A de l'encodeur
+    // L'interruption se déclenche sur le front montant (RISING)
+    // ici on utilise le numéro d'interruption Arduino correspondant à la pin 3
+    // soit l'interruption 1.
+    attachInterrupt(1, ISR_encodeur, RISING);
+    Serial.println(" mode actuel: TITRE "); // affichage du mode des le début 
+}
+
+void loop() {
+  switch (etatDuJeu) {
+    case DEBUT:
+      etatDebut();
+      break;
+
+    case JEU:
+      etatJeu();
+      break;
+
+    case PERDU:
+      etatPerdu();
+      break;
+  }
 }
