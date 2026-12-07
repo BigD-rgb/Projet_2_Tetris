@@ -3,6 +3,7 @@
 #include <bits_manip.h>
 
 volatile long encoderVal = 0; // valeur de l'encodeur
+long dernierEncodeur = 0;
 
 enum Etats
 {
@@ -12,6 +13,12 @@ enum Etats
 };
 Etats etatDuJeu = DEBUT;
 
+#define POTENTIOMETRE A6
+#define NB_CHOIX_FIN 2
+int choixFin = 0;
+bool finAffichee = false;
+bool toutRedessiner = true;
+
 #define COLONNES 15
 #define LIGNES 24
 #define TERRAIN_X 1
@@ -19,11 +26,11 @@ Etats etatDuJeu = DEBUT;
 
 int terrain[LIGNES][COLONNES]; 
 
-int currentX = COLONNES / 2 - 2;
-int currentY = 0;
+int pieceX ;
+int pieceY ;
 
-unsigned long gravitySpeed = 500;
-unsigned long lastGravityTime = 0;
+unsigned long vitesse = 500;
+unsigned long dernierTemps = 0;
 
 int formeI[4][4] = {1, 1, 1, 1,
                     0, 0, 0, 0,
@@ -98,7 +105,7 @@ void dessinepiece(int couleur) {
     for (int row = 0; row < 4; row++) {
         for (int col = 0; col < 4; col++) {
             if (forme[row][col] == 1) {
-                dessinerBloc(currentX + col, currentY + row, couleur);
+                dessinerBloc(pieceX + col, pieceY + row, couleur);
             }
         }
     }
@@ -158,16 +165,20 @@ void nouvellePiece() {
         forme[r][c] = modele[r][c];
       }
     }
-    currentX = COLONNES / 2 - 2;
-    currentY = 0;
+    pieceX = COLONNES / 2 - 2;
+    pieceY = 0;
+}
+
+bool peutSpawnerPiece() {
+  return !collision(pieceX, pieceY);
 }
 
 void fixePiece() {
   for (int row = 0; row < 4; row++) {
     for (int col = 0; col < 4; col++) {
       if (forme[row][col] == 1) {
-        int x = currentX + col;
-        int y = currentY + row;
+        int x = pieceX + col;
+        int y = pieceY + row;
         if (y >= 0 && y < LIGNES && x >= 0 && x < COLONNES) {
           terrain[y][x] = VERT;
         }
@@ -175,34 +186,39 @@ void fixePiece() {
     }
   }
 
-  currentX = COLONNES / 2 - 2;
-  currentY = 0;
+  pieceX = COLONNES / 2 - 2;
+  pieceY = 0;
 }
 
-void deplacePiece(char direction) {
+void deplacerPiece(char direction) {
     if (direction == 'G') { // Gauche
-        if (!collision(currentX - 1, currentY)) {
-            currentX--;
+        if (!collision(pieceX - 1, pieceY)) {
+            pieceX--;
         }
     }
     else if (direction == 'D') { // Droite
-        if (!collision(currentX + 1, currentY)) {
-            currentX++;
+        if (!collision(pieceX + 1, pieceY)) {
+            pieceX++;
         }
     }
     else if (direction == 'B') { // Bas
-        if (!collision(currentX, currentY + 1)) {
-            currentY++;
+        if (!collision(pieceX, pieceY + 1)) {
+            pieceY++;
         }
         else {
             
             fixePiece();
             nouvellePiece();
+
+            if (!peutSpawnerPiece()) {
+                etatDuJeu = PERDU;
+                finAffichee = false;
+            }
         }
     }
 }
 
-void tournePiece(int sens) {
+void tournerPiece(int sens) {
   int temp[4][4];
   
   
@@ -243,6 +259,32 @@ void ISR_encodeur()
   }
 }
 
+void viderTerrain() {
+  for (int ligne = 0; ligne < LIGNES; ligne++) {
+    for (int colonne = 0; colonne < COLONNES; colonne++) {
+      terrain[ligne][colonne] = 0;
+    }
+  }
+  toutRedessiner = true;
+}
+
+void nouvellePartie() {
+  viderTerrain();
+  dernierTemps = millis();
+  noInterrupts();
+  dernierEncodeur = encoderVal;
+  interrupts();
+
+  
+  randomSeed(analogRead(A0) + analogRead(A1) + millis());
+  nouvellePiece();
+
+  matrix.fillScreen(matrix.Color333(0, 0, 0));
+  etatDuJeu = JEU;
+  Serial.println("Changement d'état: JEU");
+  delay(500);
+}
+
 void etatDebut() {
   matrix.setTextSize(2);
   matrix.setTextColor(matrix.Color333(7, 0, 0));
@@ -261,76 +303,126 @@ void etatDebut() {
   matrix.print("JOUER");
 
   if (isBitSet(PING, PG5) == 0) {
-    etatDuJeu = JEU;
+    nouvellePartie();
   }
 }
 
 void etatJeu() {
-  static bool lastGauche = true;
-  static bool lastBas = true;
-  static bool lastHaut = true;
+  static bool dernierGauche = true;
+  static bool dernierBas = true;
+  static bool dernierHaut = true;
 
-  bool currentGauche = isBitSet(PINC, BTN_GAUCHE);
-  bool currentBas = isBitSet(PINC, BTN_BAS);
-  bool currentHaut = isBitSet(PINC, BTN_HAUT);
+  bool Gauche = isBitSet(PINC, BTN_GAUCHE);
+  bool Bas = isBitSet(PINC, BTN_BAS);
+  bool Haut = isBitSet(PINC, BTN_HAUT);
 
-  bool moved = false;
+  bool bouge = toutRedessiner;
 
-  if (currentHaut == 0 && lastHaut == 1) {
-    deplacePiece('G');
-    moved = true;
+  if (Haut == 0 && dernierHaut == 1) {
+    deplacerPiece('G');
+    bouge = true;
   }
-  if (currentGauche == 0 && lastGauche == 1) {
-    deplacePiece('B');
-    moved = true;
+  if (Gauche == 0 && dernierGauche == 1) {
+    deplacerPiece('B');
+    bouge = true;
   }
-  if (currentBas == 0 && lastBas == 1) {
-    deplacePiece('D');
-    moved = true;
-  }
-
-  if (millis() - lastGravityTime >= gravitySpeed){
-    lastGravityTime = millis();
-    deplacePiece('B');
-    moved = true;
+  if (Bas == 0 && dernierBas == 1) {
+    deplacerPiece('D');
+    bouge = true;
   }
 
-lastGauche = currentGauche;
-lastBas = currentBas;
-lastHaut = currentHaut;
+  if (millis() - dernierTemps >= vitesse) {
+    dernierTemps = millis();
+    deplacerPiece('B');
+    bouge = true;
+  }
 
-  static long lastEncoderVal = 0;
- 
+dernierGauche = Gauche;
+dernierBas = Bas;
+dernierHaut = Haut;
+
   noInterrupts();
-  long currentEncoderVal = encoderVal;
+  long encodeur = encoderVal;
   interrupts();
  
-  if (currentEncoderVal != lastEncoderVal) {
-    if (currentEncoderVal > lastEncoderVal) {
-      tournePiece(1);
-      if (collision(currentX, currentY)) {
-        tournePiece(-1);
-      }
-    } else {
-      tournePiece(-1);
-      if (collision(currentX, currentY)) {
-        tournePiece(1);
-      }
-    }
-    lastEncoderVal = currentEncoderVal;
-    moved = true;
+  if (encodeur > dernierEncodeur) {
+    tournerPiece(1);
+    bouge = true;
+  } else if (encodeur < dernierEncodeur) {
+    tournerPiece(-1);
+    bouge = true;
   }
-
-  if (moved) {
+  dernierEncodeur = encodeur;
+  
+  if (bouge) {
     matrix.fillScreen(matrix.Color333(0, 0, 0));
     dessineTerrain();
     dessinepiece(BLANC);
   }
+
+  toutRedessiner = false;
+}
+
+int lireChoix(int nbChoix) {
+  long valeur = analogRead(POTENTIOMETRE);
+  return valeur * nbChoix / 1024;
+}
+
+void dessinerChoixFin() {
+  uint16_t blanc = matrix.Color333(7, 7, 7);
+  uint16_t noir = matrix.Color333(0, 0, 0);
+
+  for (int i = 0; i < NB_CHOIX_FIN; i++) {
+    if (i == choixFin) {
+      matrix.drawRect(0, 39 + i * 12, 32, 11, blanc);
+    } else {
+      matrix.drawRect(0, 39 + i * 12, 32, 11, noir);
+    }
+  }
 }
 
 void etatPerdu() {
+  if (!finAffichee) {
+    matrix.fillScreen(matrix.Color333(0, 0, 0));
 
+    matrix.setTextSize(1);
+    matrix.setTextColor(matrix.Color333(0, 0, 7));
+    matrix.setCursor(4, 2);
+    matrix.print("GAME");
+    matrix.setCursor(4, 11);
+    matrix.print("OVER");
+
+    matrix.setCursor(1, 41);
+    matrix.print("JOUER");
+    matrix.setCursor(4, 53);
+    matrix.print("MENU");
+
+    choixFin = lireChoix(NB_CHOIX_FIN);
+    dessinerChoixFin();
+    finAffichee = true;
+  }
+  
+  int nouveauChoix = lireChoix(NB_CHOIX_FIN);
+  if (nouveauChoix != choixFin) {
+    choixFin = nouveauChoix;
+    dessinerChoixFin();
+  }
+
+  if (isBitSet(PING, PG5) == 0) {
+    switch (choixFin) {
+      case 0:
+        nouvellePartie();
+        break;
+
+      case 1:
+        matrix.fillScreen(matrix.Color333(0, 0, 0));
+        etatDuJeu = DEBUT;
+        delay(500);
+        break;
+    }
+  }
 }
+
 
 void setup() {
     Serial.begin(9600);
