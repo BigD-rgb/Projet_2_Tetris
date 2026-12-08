@@ -129,7 +129,7 @@ void dessinerTerrain() {
     }
 }
 
-bool collision(int posX, int posY) {
+bool verifierCollision(int posX, int posY) {
     for (int ligne = 0; ligne < 4; ligne++) {
         for (int colonne = 0; colonne < 4; colonne++) {
             if (forme[ligne][colonne] == 1) {
@@ -167,10 +167,11 @@ void nouvellePiece() {
     }
     pieceX = COLONNES / 2 - 2;
     pieceY = 0;
-}
-
-bool peutSpawnerPiece() {
-  return !collision(pieceX, pieceY);
+  
+    if (verifierCollision(pieceX, pieceY)) {
+    etatDuJeu = PERDU;
+    finAffichee = false;
+  }
 }
 
 void effacerLignes() {
@@ -219,17 +220,17 @@ void fixerPiece() {
 
 void deplacerPiece(char direction) {
     if (direction == 'G') { // Gauche
-        if (!collision(pieceX - 1, pieceY)) {
+        if (!verifierCollision(pieceX - 1, pieceY)) {
             pieceX--;
         }
     }
     else if (direction == 'D') { // Droite
-        if (!collision(pieceX + 1, pieceY)) {
+        if (!verifierCollision(pieceX + 1, pieceY)) {
             pieceX++;
         }
     }
     else if (direction == 'B') { // Bas
-        if (!collision(pieceX, pieceY + 1)) {
+        if (!verifierCollision(pieceX, pieceY + 1)) {
             pieceY++;
         }
         else {
@@ -237,12 +238,16 @@ void deplacerPiece(char direction) {
             fixerPiece();
             nouvellePiece();
 
-            if (!peutSpawnerPiece()) {
-                etatDuJeu = PERDU;
-                finAffichee = false;
-            }
         }
     }
+}
+
+void chute() {
+  dessinerPiece(NOIR);
+  while (!verifierCollision(pieceX, pieceY + 1)) {
+    pieceY++;
+  }
+  deplacerPiece('B');
 }
 
 void tournerPiece(int sens) {
@@ -349,6 +354,7 @@ void etatJeu() {
   }
   if (Gauche == 0 && dernierGauche == 1) {
     deplacerPiece('B');
+    chute();
     bouge = true;
   }
   if (Bas == 0 && dernierBas == 1) {
