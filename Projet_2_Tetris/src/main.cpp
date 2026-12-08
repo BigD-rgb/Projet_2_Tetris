@@ -29,7 +29,7 @@ int terrain[LIGNES][COLONNES];
 int pieceX ;
 int pieceY ;
 
-unsigned long vitesse = 500;
+unsigned long vitesse = 300;
 unsigned long dernierTemps = 0;
 
 int formeI[4][4] = {1, 1, 1, 1,
@@ -349,21 +349,25 @@ void etatJeu() {
   bool bouge = toutRedessiner;
 
   if (Haut == 0 && dernierHaut == 1) {
+    dessinerPiece(NOIR);
     deplacerPiece('G');
     bouge = true;
   }
   if (Gauche == 0 && dernierGauche == 1) {
+    dessinerPiece(NOIR);
     deplacerPiece('B');
     chute();
     bouge = true;
   }
   if (Bas == 0 && dernierBas == 1) {
+    dessinerPiece(NOIR);
     deplacerPiece('D');
     bouge = true;
   }
 
   if (millis() - dernierTemps >= vitesse) {
     dernierTemps = millis();
+    dessinerPiece(NOIR);
     deplacerPiece('B');
     bouge = true;
   }
@@ -377,16 +381,18 @@ dernierHaut = Haut;
   interrupts();
  
   if (encodeur > dernierEncodeur) {
+    dessinerPiece(NOIR);
     tournerPiece(1);
     bouge = true;
   } else if (encodeur < dernierEncodeur) {
+    dessinerPiece(NOIR);
     tournerPiece(-1);
     bouge = true;
   }
   dernierEncodeur = encodeur;
   
   if (bouge) {
-    matrix.fillScreen(matrix.Color333(0, 0, 0));
+    dessinerPiece(NOIR);
     dessinerTerrain();
     dessinerPiece(BLANC);
   }
