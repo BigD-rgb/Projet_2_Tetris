@@ -1,8 +1,10 @@
 #include <Arduino.h>
 #include <defines_matrice.h>
 #include <bits_manip.h>
+#include <ClasseTetromino.h>
 
 volatile long encoderVal = 0; // valeur de l'encodeur
+volatile unsigned long compteurMs = 0;
 long dernierEncodeur = 0;
 
 enum Etats
@@ -26,44 +28,13 @@ bool toutRedessiner = true;
 
 int terrain[LIGNES][COLONNES]; 
 
+Tetromino piece;
 int pieceX ;
 int pieceY ;
+int dernierChoix = -1;
 
 unsigned long vitesse = 300;
 unsigned long dernierTemps = 0;
-
-int formeI[4][4] = {1, 1, 1, 1,
-                    0, 0, 0, 0,
-                    0, 0, 0, 0,
-                    0, 0, 0, 0 };
-int formeO[4][4] = {1, 1, 0, 0,
-                    1, 1, 0, 0,
-                    0, 0, 0, 0,
-                    0, 0, 0, 0 };
-int formeT[4][4] = {1, 1, 1, 0,
-                    0, 1, 0, 0,
-                    0, 0, 0, 0,
-                    0, 0, 0, 0 };
-int formeL[4][4] = {1, 1, 1, 0,
-                    1, 0, 0, 0,
-                    0, 0, 0, 0,
-                    0, 0, 0, 0 };
-int formeJ[4][4] = {1, 1, 1, 0,
-                    0, 0, 1, 0,
-                    0, 0, 0, 0,
-                    0, 0, 0, 0 };
-int formeZ[4][4] = {1, 1, 0, 0,
-                    0, 1, 1, 0,
-                    0, 0, 0, 0,
-                    0, 0, 0, 0 };
-int formeS[4][4] = {0, 1, 1, 0,
-                    1, 1, 0, 0,
-                    0, 0, 0, 0,
-                    0, 0, 0, 0 };
-
-
-
-int forme[4][4];
 
 #define NOIR 0
 #define CYAN 1
@@ -102,23 +73,23 @@ void dessinerBloc(int colonne, int ligne, int couleur) {
 }
 
 void dessinerPiece(int couleur) {
-    for (int ligne = 0; ligne < 4; ligne++) {
-        for (int colonne = 0; colonne < 4; colonne++) {
-            if (forme[ligne][colonne] == 1) {
-                dessinerBloc(pieceX + colonne, pieceY + ligne, couleur);
-            }
-        }
+  for (int ligne = 0; ligne < 4; ligne++) {
+    for (int colonne = 0; colonne < 4; colonne++) {
+      if (piece.getCase(ligne, colonne) == 1) {
+        dessinerBloc(pieceX + colonne, pieceY + ligne, couleur);
+      }
     }
+  }
 }
 
 void dessinerTerrain() {
     for (int y = TERRAIN_Y - 1; y <= TERRAIN_Y + (LIGNES * 2); y++) {
-        setPixel(TERRAIN_X - 1, y, VERT);
-        setPixel(TERRAIN_X + (COLONNES * 2), y, VERT);
+        setPixel(TERRAIN_X - 1, y, BLANC);
+        setPixel(TERRAIN_X + (COLONNES * 2), y, BLANC);
     }
     for (int x = TERRAIN_X - 1; x <= TERRAIN_X + (COLONNES * 2); x++) {
-        setPixel(x, TERRAIN_Y - 1, VERT);
-        setPixel(x, TERRAIN_Y + (LIGNES * 2), VERT);
+        setPixel(x, TERRAIN_Y - 1, BLANC);
+        setPixel(x, TERRAIN_Y + (LIGNES * 2), BLANC);
     }
     for (int ligne = 0; ligne < LIGNES; ligne++) {
         for (int colonne = 0; colonne < COLONNES; colonne++) {
@@ -129,42 +100,43 @@ void dessinerTerrain() {
     }
 }
 
-bool verifierCollision(int posX, int posY) {
-    for (int ligne = 0; ligne < 4; ligne++) {
-        for (int colonne = 0; colonne < 4; colonne++) {
-            if (forme[ligne][colonne] == 1) {
-                int x = posX + colonne;
-                int y = posY + ligne;
-                if (x < 0 || x >= COLONNES || y >= LIGNES) {
-                    return true;
-                }
-                if (y >= 0 && terrain[y][x] != NOIR) {
-                    return true;
-                }
-            }
-        }
+bool verifierCollision(int x, int y) {
+  for (int ligne = 0; ligne < 4; ligne++) {
+    for (int colonne = 0; colonne < 4; colonne++) {
+      if (piece.getCase(ligne, colonne) == 0) {
+        continue;
+      }
+        int caseX = x + colonne;
+        int caseY = y + ligne;
+
+      if (caseX < 0 || caseX >= COLONNES || caseY >= LIGNES) {
+        return true;
+      }
+      if (caseY >= 0 && terrain[caseY][caseX] != 0) {
+        return true;
+      }
     }
-    return false;
+  }
+  return false;
 }
 
 void nouvellePiece() {
-
-  int (*modele)[4];
   int choix = random(7);
-
-    if (choix == 0) modele = formeI;
-    else if (choix == 1) modele = formeO;
-    else if (choix == 2) modele = formeT;
-    else if (choix == 3) modele = formeL;
-    else if (choix == 4) modele = formeJ;
-    else if (choix == 5) modele = formeZ;
-    else modele = formeS;
-
-    for (int l = 0; l < 4; l++) {
-      for (int c = 0; c < 4; c++) {
-        forme[l][c] = modele[l][c];
-      }
+    while (choix == dernierChoix) {
+      choix = random(7);
     }
+    dernierChoix = choix;
+
+    switch (choix) {
+      case 0: piece = TetrominoI(); break;
+      case 1: piece = TetrominoO(); break;
+      case 2: piece = TetrominoT(); break;
+      case 3: piece = TetrominoL(); break;
+      case 4: piece = TetrominoJ(); break;
+      case 5: piece = TetrominoZ(); break;
+      case 6: piece = TetrominoS(); break;
+    }
+
     pieceX = COLONNES / 2 - 2;
     pieceY = 0;
   
@@ -206,11 +178,10 @@ void effacerLignes() {
 void fixerPiece() {
   for (int ligne = 0; ligne < 4; ligne++) {
     for (int colonne = 0; colonne < 4; colonne++) {
-      if (forme[ligne][colonne] == 1) {
-        int x = pieceX + colonne;
-        int y = pieceY + ligne;
-        if (y >= 0 && y < LIGNES && x >= 0 && x < COLONNES) {
-          terrain[y][x] = VERT;
+      if (piece.getCase(ligne, colonne) == 1) {
+        int caseY = pieceY + ligne;
+        if (caseY >= 0) {
+          terrain[caseY][pieceX + colonne] = piece.getCouleur();
         }
       }
     }
@@ -219,27 +190,31 @@ void fixerPiece() {
 }
 
 void deplacerPiece(char direction) {
-    if (direction == 'G') { // Gauche
-        if (!verifierCollision(pieceX - 1, pieceY)) {
-            pieceX--;
-        }
-    }
-    else if (direction == 'D') { // Droite
-        if (!verifierCollision(pieceX + 1, pieceY)) {
-            pieceX++;
-        }
-    }
-    else if (direction == 'B') { // Bas
-        if (!verifierCollision(pieceX, pieceY + 1)) {
-            pieceY++;
-        }
-        else {
-            
-            fixerPiece();
-            nouvellePiece();
+    dessinerPiece(NOIR);
 
-        }
-    }
+  switch (direction) {
+    case 'G':
+      if (!verifierCollision(pieceX - 1, pieceY)) {
+        pieceX--;
+      }
+      break;
+
+    case 'D':
+      if (!verifierCollision(pieceX + 1, pieceY)) {
+        pieceX++;
+      }
+      break;
+
+    case 'B':
+      if (!verifierCollision(pieceX, pieceY + 1)) {
+        pieceY++;
+      } else {
+        dessinerPiece(piece.getCouleur());
+        fixerPiece();
+        nouvellePiece();
+      }
+      break;
+  }
 }
 
 void chute() {
@@ -251,24 +226,10 @@ void chute() {
 }
 
 void tournerPiece(int sens) {
-  int temp[4][4];
-  
-  
-  for (int l = 0; l < 4; l++) {
-    for (int c = 0; c < 4; c++) {
-      temp[l][c] = forme[l][c];
-    }
-  }
- 
-  
-  for (int l = 0; l < 4; l++) {
-    for (int c = 0; c < 4; c++) {
-      if (sens > 0) {
-        forme[l][c] = temp[3 - c][l];
-      } else {
-        forme[l][c] = temp[c][3 - l];
-      }
-    }
+  dessinerPiece(NOIR);
+  piece.tourne(sens);
+  if (verifierCollision(pieceX, pieceY)) {
+    piece.tourne(-sens);
   }
 }
 
@@ -290,6 +251,11 @@ void ISR_encodeur()
   }
 }
 
+ISR(TIMER4_COMPA_vect)
+{
+  compteurMs++;
+}
+
 void viderTerrain() {
   for (int ligne = 0; ligne < LIGNES; ligne++) {
     for (int colonne = 0; colonne < COLONNES; colonne++) {
@@ -301,8 +267,10 @@ void viderTerrain() {
 
 void nouvellePartie() {
   viderTerrain();
-  dernierTemps = millis();
+  vitesse = 500;
+
   noInterrupts();
+  dernierTemps = compteurMs;
   dernierEncodeur = encoderVal;
   interrupts();
 
@@ -349,55 +317,54 @@ void etatJeu() {
   bool bouge = toutRedessiner;
 
   if (Haut == 0 && dernierHaut == 1) {
-    dessinerPiece(NOIR);
     deplacerPiece('G');
     bouge = true;
   }
   if (Gauche == 0 && dernierGauche == 1) {
-    dessinerPiece(NOIR);
     deplacerPiece('B');
     chute();
     bouge = true;
   }
   if (Bas == 0 && dernierBas == 1) {
-    dessinerPiece(NOIR);
     deplacerPiece('D');
     bouge = true;
   }
 
-  if (millis() - dernierTemps >= vitesse) {
-    dernierTemps = millis();
-    dessinerPiece(NOIR);
+  noInterrupts();
+  unsigned long maintenant = compteurMs;
+  interrupts();
+
+  if (maintenant - dernierTemps >= vitesse) {
+    dernierTemps = maintenant;
     deplacerPiece('B');
     bouge = true;
   }
-
-dernierGauche = Gauche;
-dernierBas = Bas;
-dernierHaut = Haut;
+  
+  dernierGauche = Gauche;
+  dernierBas = Bas;
+  dernierHaut = Haut;
 
   noInterrupts();
   long encodeur = encoderVal;
   interrupts();
  
   if (encodeur > dernierEncodeur) {
-    dessinerPiece(NOIR);
     tournerPiece(1);
     bouge = true;
   } else if (encodeur < dernierEncodeur) {
-    dessinerPiece(NOIR);
     tournerPiece(-1);
     bouge = true;
   }
   dernierEncodeur = encodeur;
   
   if (bouge) {
-    dessinerPiece(NOIR);
-    dessinerTerrain();
-    dessinerPiece(BLANC);
+    if (toutRedessiner) {
+      matrix.fillScreen(matrix.Color333(0, 0, 0));
+      dessinerTerrain();
+      toutRedessiner = false;
+    }
+    dessinerPiece(piece.getCouleur());
   }
-
-  toutRedessiner = false;
 }
 
 int lireChoix(int nbChoix) {
@@ -486,7 +453,15 @@ void setup() {
     // ici on utilise le numéro d'interruption Arduino correspondant à la pin 3
     // soit l'interruption 1.
     attachInterrupt(1, ISR_encodeur, RISING);
-    Serial.println(" mode actuel: TITRE "); // affichage du mode des le début 
+
+    // Timer4 en mode CTC : une interruption toutes les 1 ms
+    // 16 MHz / prescaler 64 = 250 000 impulsions par seconde, donc 250 impulsions = 1 ms
+    TCCR4A = 0;
+    TCCR4B = (1 << WGM42) | (1 << CS41) | (1 << CS40); // mode CTC, prescaler 64
+    OCR4A = 249;                                       // on compte de 0 a 249
+    TIMSK4 = (1 << OCIE4A);                            // active l'interruption de comparaison
+    
+  etatDuJeu = DEBUT;
 }
 
 void loop() {
