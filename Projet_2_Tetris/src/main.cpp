@@ -101,17 +101,17 @@ void dessinerBloc(int colonne, int ligne, int couleur) {
   setPixel(x + 1, y + 1, couleur);
 }
 
-void dessinepiece(int couleur) {
-    for (int row = 0; row < 4; row++) {
-        for (int col = 0; col < 4; col++) {
-            if (forme[row][col] == 1) {
-                dessinerBloc(pieceX + col, pieceY + row, couleur);
+void dessinerPiece(int couleur) {
+    for (int ligne = 0; ligne < 4; ligne++) {
+        for (int colonne = 0; colonne < 4; colonne++) {
+            if (forme[ligne][colonne] == 1) {
+                dessinerBloc(pieceX + colonne, pieceY + ligne, couleur);
             }
         }
     }
 }
 
-void dessineTerrain() {
+void dessinerTerrain() {
     for (int y = TERRAIN_Y - 1; y <= TERRAIN_Y + (LIGNES * 2); y++) {
         setPixel(TERRAIN_X - 1, y, VERT);
         setPixel(TERRAIN_X + (COLONNES * 2), y, VERT);
@@ -130,11 +130,11 @@ void dessineTerrain() {
 }
 
 bool collision(int posX, int posY) {
-    for (int row = 0; row < 4; row++) {
-        for (int col = 0; col < 4; col++) {
-            if (forme[row][col] == 1) {
-                int x = posX + col;
-                int y = posY + row;
+    for (int ligne = 0; ligne < 4; ligne++) {
+        for (int colonne = 0; colonne < 4; colonne++) {
+            if (forme[ligne][colonne] == 1) {
+                int x = posX + colonne;
+                int y = posY + ligne;
                 if (x < 0 || x >= COLONNES || y >= LIGNES) {
                     return true;
                 }
@@ -160,9 +160,9 @@ void nouvellePiece() {
     else if (choix == 5) modele = formeZ;
     else modele = formeS;
 
-    for (int r = 0; r < 4; r++) {
+    for (int l = 0; l < 4; l++) {
       for (int c = 0; c < 4; c++) {
-        forme[r][c] = modele[r][c];
+        forme[l][c] = modele[l][c];
       }
     }
     pieceX = COLONNES / 2 - 2;
@@ -173,21 +173,48 @@ bool peutSpawnerPiece() {
   return !collision(pieceX, pieceY);
 }
 
-void fixePiece() {
-  for (int row = 0; row < 4; row++) {
-    for (int col = 0; col < 4; col++) {
-      if (forme[row][col] == 1) {
-        int x = pieceX + col;
-        int y = pieceY + row;
+void effacerLignes() {
+  int ligne = LIGNES - 1;
+  int nbLignes = 0;
+
+  while (ligne >= 0) {
+    bool pleine = true;
+    for (int colonne = 0; colonne < COLONNES; colonne++) {
+      if (terrain[ligne][colonne] == 0) {
+        pleine = false;
+      }
+    }
+
+    if (pleine) {
+      for (int l = ligne; l > 0; l--) {
+        for (int colonne = 0; colonne < COLONNES; colonne++) {
+          terrain[l][colonne] = terrain[l - 1][colonne];
+        }
+      }
+      for (int colonne = 0; colonne < COLONNES; colonne++) {
+        terrain[0][colonne] = 0;
+      }
+      toutRedessiner = true;
+      nbLignes++;
+    } else {
+      ligne--;
+    }
+  }
+}
+
+void fixerPiece() {
+  for (int ligne = 0; ligne < 4; ligne++) {
+    for (int colonne = 0; colonne < 4; colonne++) {
+      if (forme[ligne][colonne] == 1) {
+        int x = pieceX + colonne;
+        int y = pieceY + ligne;
         if (y >= 0 && y < LIGNES && x >= 0 && x < COLONNES) {
           terrain[y][x] = VERT;
         }
       }
     }
   }
-
-  pieceX = COLONNES / 2 - 2;
-  pieceY = 0;
+  effacerLignes();
 }
 
 void deplacerPiece(char direction) {
@@ -207,7 +234,7 @@ void deplacerPiece(char direction) {
         }
         else {
             
-            fixePiece();
+            fixerPiece();
             nouvellePiece();
 
             if (!peutSpawnerPiece()) {
@@ -222,19 +249,19 @@ void tournerPiece(int sens) {
   int temp[4][4];
   
   
-  for (int r = 0; r < 4; r++) {
+  for (int l = 0; l < 4; l++) {
     for (int c = 0; c < 4; c++) {
-      temp[r][c] = forme[r][c];
+      temp[l][c] = forme[l][c];
     }
   }
  
   
-  for (int r = 0; r < 4; r++) {
+  for (int l = 0; l < 4; l++) {
     for (int c = 0; c < 4; c++) {
       if (sens > 0) {
-        forme[r][c] = temp[3 - c][r];
+        forme[l][c] = temp[3 - c][l];
       } else {
-        forme[r][c] = temp[c][3 - r];
+        forme[l][c] = temp[c][3 - l];
       }
     }
   }
@@ -255,7 +282,6 @@ void ISR_encodeur()
   else
   {
     encoderVal--;
-    //Serial.println("Sens anti-horaire");
   }
 }
 
@@ -281,7 +307,6 @@ void nouvellePartie() {
 
   matrix.fillScreen(matrix.Color333(0, 0, 0));
   etatDuJeu = JEU;
-  Serial.println("Changement d'état: JEU");
   delay(500);
 }
 
@@ -356,8 +381,8 @@ dernierHaut = Haut;
   
   if (bouge) {
     matrix.fillScreen(matrix.Color333(0, 0, 0));
-    dessineTerrain();
-    dessinepiece(BLANC);
+    dessinerTerrain();
+    dessinerPiece(BLANC);
   }
 
   toutRedessiner = false;
