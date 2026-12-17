@@ -2,6 +2,7 @@
 #include <defines_matrice.h>
 #include <bits_manip.h>
 #include <ClasseTetromino.h>
+#include <EEPROM.h>
 
 volatile long encoderVal = 0; // valeur de l'encodeur
 volatile unsigned long compteurMs = 0;
@@ -28,12 +29,34 @@ bool toutRedessiner = true;
 
 int terrain[LIGNES][COLONNES]; 
 
+long score = 0;
+long scoreAffiche = -1;   // le score qui est actuellement dessine sur l'ecran
+int lignesTotal = 0;      // nombre de lignes effacees depuis le debut
+int niveau = 1;           // +1 niveau toutes les 10 lignes
+
+#define ADRESSE_RECORD 0   // le meilleur score est sauvegarde a l'adresse 0 de l'EEPROM
+long meilleurScore = 0;
+
+bool triche = false;
+
+int chiffres[10][5] = { 
+  {7, 5, 5, 5, 7},   // 0
+  {2, 6, 2, 2, 7},   // 1
+  {7, 1, 7, 4, 7},   // 2
+  {7, 1, 7, 1, 7},   // 3
+  {5, 5, 7, 1, 1},   // 4
+  {7, 4, 7, 1, 7},   // 5
+  {7, 4, 7, 5, 7},   // 6
+  {7, 1, 1, 1, 1},   // 7
+  {7, 5, 7, 5, 7},   // 8
+  {7, 5, 7, 1, 7}};  // 9
+
 Tetromino piece;
 int pieceX ;
 int pieceY ;
 int dernierChoix = -1;
 
-unsigned long vitesse = 300;
+unsigned long vitesse = 500;
 unsigned long dernierTemps = 0;
 
 #define NOIR 0
@@ -100,6 +123,28 @@ void dessinerTerrain() {
     }
 }
 
+void dessinerScore(long valeur, int y, int couleur) {
+  long reste = valeur;
+
+  // on dessine de droite a gauche, un chiffre a la fois
+  for (int position = 5; position >= 0; position--) {
+    int chiffre = reste % 10;
+    reste = reste / 10;
+
+    int x0 = 1 + position * 4; // 3 pixels de large + 1 d'espace
+    for (int ligne = 0; ligne < 5; ligne++) {
+      for (int colonne = 0; colonne < 3; colonne++) {
+        // on regarde le bit de la colonne (la colonne 0 est le bit de gauche)
+        if (chiffres[chiffre][ligne] & (4 >> colonne)) {
+          setPixel(x0 + colonne, y + ligne, couleur);
+        } else {
+          setPixel(x0 + colonne, y + ligne, NOIR); // ca efface l'ancien chiffre
+        }
+      }
+    }
+  }
+}
+
 bool verifierCollision(int x, int y) {
   for (int ligne = 0; ligne < 4; ligne++) {
     for (int colonne = 0; colonne < 4; colonne++) {
@@ -143,6 +188,29 @@ void nouvellePiece() {
     if (verifierCollision(pieceX, pieceY)) {
     etatDuJeu = PERDU;
     finAffichee = false;
+  }
+}
+
+void ajouterPoints(int nbLignes) {
+  switch (nbLignes) {
+    case 1: score += 100 * niveau; break;
+    case 2: score += 300 * niveau; break;
+    case 3: score += 500 * niveau; break;
+    case 4: score += 800 * niveau; break;
+  }
+  if (score > 999999) {
+    score = 999999; // l'affichage a seulement 6 chiffres
+  }
+
+  // niveau suivant toutes les 10 lignes, et la piece tombe plus vite
+  lignesTotal += nbLignes;
+  niveau = lignesTotal / 10 + 1;
+  vitesse = 500 - (niveau - 1) * 40;
+  if (vitesse < 100) {
+    vitesse = 100; // limite de vitesse
+  }
+  if (triche) {
+    vitesse = 1000; // avec la triche, la piece reste lente
   }
 }
 
@@ -267,7 +335,14 @@ void viderTerrain() {
 
 void nouvellePartie() {
   viderTerrain();
+  score = 0;
+  scoreAffiche = -1;
+  lignesTotal = 0;
+  niveau = 1;
   vitesse = 500;
+  if (triche) {
+    vitesse = 1000;
+  }
 
   noInterrupts();
   dernierTemps = compteurMs;
@@ -295,10 +370,30 @@ void etatDebut() {
   matrix.setCursor(4, 36);
   matrix.print("IS");
 
+  // "JOUER" devient vert quand le code de triche est active
   matrix.setTextSize(1);
-  matrix.setTextColor(matrix.Color333(7, 7, 7));
+  if (triche) {
+    matrix.setTextColor(matrix.Color333(0, 7, 0));
+  } else {
+    matrix.setTextColor(matrix.Color333(7, 7, 7));
+  }
   matrix.setCursor(1, 54);
   matrix.print("JOUER");
+
+  // Bouton A : active ou desactive la triche (on regarde si on vient de l'appuyer)
+  static bool dernierA = true;
+  bool boutonA = isBitSet(PINC, BTN_A);
+
+  if (boutonA == 0 && dernierA == 1) {
+    triche = !triche;
+    if (triche) {
+      Serial.println("Triche activee");
+    } else {
+      Serial.println("Triche desactivee");
+    }
+    delay(50); // petite pause pour eviter de compter deux fois le meme appui
+  }
+  dernierA = boutonA;
 
   if (isBitSet(PING, PG5) == 0) {
     nouvellePartie();
@@ -361,7 +456,14 @@ void etatJeu() {
     if (toutRedessiner) {
       matrix.fillScreen(matrix.Color333(0, 0, 0));
       dessinerTerrain();
+      dessinerScore(score, 2, BLANC);
+      dessinerScore(meilleurScore, 8, JAUNE); // le meilleur score, en jaune
+      scoreAffiche = score;
       toutRedessiner = false;
+    }
+    if (score != scoreAffiche) { // on redessine le score seulement s'il a change
+      dessinerScore(score, 2, BLANC);
+      scoreAffiche = score;
     }
     dessinerPiece(piece.getCouleur());
   }
@@ -386,15 +488,28 @@ void dessinerChoixFin() {
 }
 
 void etatPerdu() {
+  // On dessine l'ecran une seule fois
   if (!finAffichee) {
+    // Nouveau record ? On le sauvegarde dans l'EEPROM (pas si on a triche)
+    if (score > meilleurScore && !triche) {
+      meilleurScore = score;
+      EEPROM.put(ADRESSE_RECORD, meilleurScore);
+    }
+
     matrix.fillScreen(matrix.Color333(0, 0, 0));
 
     matrix.setTextSize(1);
-    matrix.setTextColor(matrix.Color333(0, 0, 7));
-    matrix.setCursor(4, 2);
+    matrix.setTextColor(matrix.Color333(7, 0, 0));
+    matrix.setCursor(4, 1);
     matrix.print("GAME");
-    matrix.setCursor(4, 11);
+    matrix.setCursor(4, 10);
     matrix.print("OVER");
+
+    matrix.setTextColor(matrix.Color333(7, 7, 7));
+    matrix.setCursor(1, 18);
+    matrix.print("SCORE");
+    dessinerScore(score, 26, BLANC);
+    dessinerScore(meilleurScore, 32, JAUNE); // le meilleur score, en jaune
 
     matrix.setCursor(1, 41);
     matrix.print("JOUER");
@@ -405,7 +520,8 @@ void etatPerdu() {
     dessinerChoixFin();
     finAffichee = true;
   }
-  
+
+  // Potentiometre : on change le cadre seulement si le choix a change
   int nouveauChoix = lireChoix(NB_CHOIX_FIN);
   if (nouveauChoix != choixFin) {
     choixFin = nouveauChoix;
@@ -460,6 +576,12 @@ void setup() {
     TCCR4B = (1 << WGM42) | (1 << CS41) | (1 << CS40); // mode CTC, prescaler 64
     OCR4A = 249;                                       // on compte de 0 a 249
     TIMSK4 = (1 << OCIE4A);                            // active l'interruption de comparaison
+
+    // Lire le meilleur score dans l'EEPROM
+    EEPROM.get(ADRESSE_RECORD, meilleurScore);
+    if (meilleurScore < 0 || meilleurScore > 999999) {
+      meilleurScore = 0; // une EEPROM neuve contient des 1 partout, donc pas un vrai score
+    }
     
   etatDuJeu = DEBUT;
 }
