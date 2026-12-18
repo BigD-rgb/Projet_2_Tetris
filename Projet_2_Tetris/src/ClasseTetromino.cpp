@@ -1,35 +1,44 @@
 #include "ClasseTetromino.h"
 
-int formeI[4][4] = {1, 1, 1, 1,
-                    0, 0, 0, 0,
-                    0, 0, 0, 0,
-                    0, 0, 0, 0 };
-int formeO[4][4] = {1, 1, 0, 0,
-                    1, 1, 0, 0,
-                    0, 0, 0, 0,
-                    0, 0, 0, 0 };
-int formeT[4][4] = {1, 1, 1, 0,
-                    0, 1, 0, 0,
-                    0, 0, 0, 0,
-                    0, 0, 0, 0 };
-int formeL[4][4] = {1, 1, 1, 0,
-                    1, 0, 0, 0,
-                    0, 0, 0, 0,
-                    0, 0, 0, 0 };
-int formeJ[4][4] = {1, 1, 1, 0,
-                    0, 0, 1, 0,
-                    0, 0, 0, 0,
-                    0, 0, 0, 0 };
-int formeZ[4][4] = {1, 1, 0, 0,
-                    0, 1, 1, 0,
-                    0, 0, 0, 0,
-                    0, 0, 0, 0 };
-int formeS[4][4] = {0, 1, 1, 0,
-                    1, 1, 0, 0,
-                    0, 0, 0, 0,
-                    0, 0, 0, 0 };
+// 1 = il y a un bloc, 0 = vide
+int formeI[4][4] = { 
+  1, 1, 1, 1,
+  0, 0, 0, 0,
+  0, 0, 0, 0,
+  0, 0, 0, 0 };
+int formeO[4][4] = { 
+  1, 1, 0, 0,
+  1, 1, 0, 0,
+  0, 0, 0, 0,
+  0, 0, 0, 0 };
+int formeT[4][4] = {
+  1, 1, 1, 0,
+  0, 1, 0, 0,
+  0, 0, 0, 0,
+  0, 0, 0, 0 };
+int formeL[4][4] = {
+  1, 1, 1, 0,
+  1, 0, 0, 0,
+  0, 0, 0, 0,
+  0, 0, 0, 0 };
+int formeJ[4][4] = {
+  1, 1, 1, 0,
+  0, 0, 1, 0,
+  0, 0, 0, 0,
+  0, 0, 0, 0 };
+int formeZ[4][4] = {
+  1, 1, 0, 0,
+  0, 1, 1, 0,
+  0, 0, 0, 0,
+  0, 0, 0, 0 };
+int formeS[4][4] = {
+  0, 1, 1, 0,
+  1, 1, 0, 0,
+  0, 0, 0, 0,
+  0, 0, 0, 0 };
 
 
+// Forme vide au depart, les enfants ajoutent leurs blocs
 Tetromino::Tetromino()
 {
   for (int l = 0; l < 4; l++) {
@@ -52,6 +61,7 @@ int Tetromino::getCouleur()
 
 void Tetromino::tourne(int iSens)
 {
+  // on garde une copie de la forme pour la tourner
   int temp[4][4];
   for (int l = 0; l < 4; l++) {
     for (int c = 0; c < 4; c++) {
@@ -70,6 +80,7 @@ void Tetromino::tourne(int iSens)
   }
 }
 
+// Copie une des formes ci-dessus dans la forme de la piece et choisit sa couleur
 void Tetromino::choisirForme(int forme[4][4], int couleur)
 {
   for (int l = 0; l < 4; l++) {
@@ -79,6 +90,8 @@ void Tetromino::choisirForme(int forme[4][4], int couleur)
   }
   iCouleur = couleur;
 }
+
+// Chaque classe choisit sa forme et sa couleur
 
 // I 
 TetrominoI::TetrominoI()

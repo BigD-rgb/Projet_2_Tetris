@@ -2,20 +2,20 @@
 
 
 class Tetromino {
-  protected:
-  int iForme[4][4];
-  int iCouleur;  
+  protected: // les classes enfants peuvent les modifier
+  int iForme[4][4]; // 1 = il y a un bloc, 0 = vide
+  int iCouleur; // numero de la couleur
 
-  void choisirForme(int forme[4][4], int couleur);
+  void choisirForme(int forme[4][4], int couleur); // copie une forme dans iForme
 
   public:
   Tetromino();
   int getCase(int iLigne, int iColonne);
   int getCouleur();
-  void tourne(int iSens);
+  void tourne(int iSens); // 1 = horaire, -1 = anti-horaire
 };
 
-
+// chacune des classes enfant a sa forme et sa couleur
 class TetrominoI : public Tetromino {
   public:
   TetrominoI();
